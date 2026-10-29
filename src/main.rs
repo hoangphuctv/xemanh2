@@ -24,8 +24,15 @@ mod view;
 mod input;
 
 static DEBUG_LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
+static DEBUG_STDOUT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
-fn init_debug_log(enabled: bool) {
+fn init_debug_log(enabled: bool, stdout: bool) {
+    DEBUG_STDOUT.store(
+        stdout,
+        std::sync::atomic::Ordering::Relaxed,
+    );
+
     if !enabled {
         return;
     }
@@ -49,6 +56,10 @@ fn init_debug_log(enabled: bool) {
 }
 
 fn debug_log(message: String) {
+    if DEBUG_STDOUT.load(std::sync::atomic::Ordering::Relaxed) {
+        println!("{message}");
+    }
+
     if let Some(file) = DEBUG_LOG.lock().unwrap().as_mut() {
         let _ = writeln!(file, "{message}");
         let _ = file.flush();
@@ -366,11 +377,16 @@ impl ApplicationHandler for App {
 
 fn main() {
     let mut verbose = false;
+    let mut stdout_log = false;
     let mut image_path: Option<String> = None;
 
     for arg in env::args().skip(1) {
         match arg.as_str() {
             "-v" | "--verbose" => verbose = true,
+            "-vv" => {
+                verbose = true;
+                stdout_log = true;
+            }
             _ if image_path.is_none() => image_path = Some(arg),
             _ => {
                 debug_log!("error: unexpected argument: {arg}");
@@ -380,7 +396,7 @@ fn main() {
     }
 
     if verbose {
-        init_debug_log(true);
+        init_debug_log(true, stdout_log);
         debug_log!("[DEBUG] verbose logging enabled");
         debug_log!("[DEBUG] image path: {:?}", image_path);
     }

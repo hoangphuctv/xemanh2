@@ -36,7 +36,13 @@ impl App {
         };
 
         if self.verbose {
-            debug_log(format!("[DEBUG] key pressed: {code:?}"));
+            debug_log(format!(
+                "[DEBUG] key pressed: {code:?}, ctrl={}, super={}, shift={}, alt={}",
+                self.modifiers.state().control_key(),
+                self.modifiers.state().super_key(),
+                self.modifiers.state().shift_key(),
+                self.modifiers.state().alt_key(),
+            ));
         }
 
         match code {
@@ -59,6 +65,9 @@ impl App {
             }
             KeyCode::KeyC if self.modifiers.state().control_key() || self.modifiers.state().super_key() => {
                 self.copy_image_to_clipboard();
+            }
+            KeyCode::KeyV if self.modifiers.state().control_key() || self.modifiers.state().super_key() => {
+                self.paste_image_from_clipboard();
             }
             KeyCode::KeyR => {
                 self.rotate(90);
