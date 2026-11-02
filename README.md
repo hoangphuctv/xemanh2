@@ -8,9 +8,21 @@ Hỗ trợ:
 - Windows, macOS, Linux
 - JPEG, PNG, BMP, GIF, WebP, TGA
 - Điều hướng ảnh trong cùng thư mục
+- Gallery bằng phím `` ` `` với thumbnail chỉ tải trong vùng hiển thị
 - Zoom bằng phím hoặc chuột
 - `I`: hiển thị/ẩn thông tin ảnh trên tiêu đề cửa sổ
 - Fullscreen
+
+Phím tắt:
+- `` ` ``: mở/đóng gallery
+- `Enter`: mở ảnh đang chọn trong gallery
+- `←` / `↑` / `PageUp`: ảnh trước
+- `→` / `↓` / `PageDown`: ảnh sau
+- `Home` / `End`: ảnh đầu/cuối
+- `Space`: bật/tắt fullscreen
+- `Escape`: đóng gallery, thoát fullscreen hoặc thoát ứng dụng
+- `+` / `-`: zoom
+- `0`: reset zoom
 
 Công nghệ chính:
 - Rust

@@ -1,4 +1,4 @@
-use crate::{debug_log, App};
+use crate::{App, debug_log};
 
 impl App {
     pub(crate) fn reset_view(&mut self) {
@@ -29,10 +29,7 @@ impl App {
         self.render_scaled_filter = None;
 
         if self.verbose {
-            debug_log(format!(
-                "[DEBUG] rotation: {} degrees",
-                self.rotation
-            ));
+            debug_log(format!("[DEBUG] rotation: {} degrees", self.rotation));
         }
 
         if let Some(window) = self.window {
@@ -59,8 +56,7 @@ impl App {
         let logical_width = size.width as f64 / scale_factor;
         let logical_height = size.height as f64 / scale_factor;
 
-        let fit_scale = (logical_width / src_w as f64)
-            .min(logical_height / src_h as f64);
+        let fit_scale = (logical_width / src_w as f64).min(logical_height / src_h as f64);
 
         Some(if (zoom - 1.0).abs() < f64::EPSILON {
             fit_scale.min(1.0)
@@ -109,8 +105,7 @@ impl App {
             let fit_scale = if src_w == 0 || src_h == 0 {
                 1.0
             } else {
-                (size.width as f64 / src_w as f64)
-                    .min(size.height as f64 / src_h as f64)
+                (size.width as f64 / src_w as f64).min(size.height as f64 / src_h as f64)
             };
 
             let old_scale = if (old_zoom - 1.0).abs() < f64::EPSILON {
@@ -136,10 +131,8 @@ impl App {
 
                 let scale_ratio = new_scale / old_scale;
 
-                self.pan_x =
-                    cursor_dx - (cursor_dx - self.pan_x) * scale_ratio;
-                self.pan_y =
-                    cursor_dy - (cursor_dy - self.pan_y) * scale_ratio;
+                self.pan_x = cursor_dx - (cursor_dx - self.pan_x) * scale_ratio;
+                self.pan_y = cursor_dy - (cursor_dy - self.pan_y) * scale_ratio;
             }
         }
 
@@ -182,12 +175,7 @@ impl App {
         let image_x = (self.cursor_x - center_x - self.pan_x) / old_scale;
         let image_y = (self.cursor_y - center_y - self.pan_y) / old_scale;
 
-        self.zoom_anchor = Some((
-            self.cursor_x,
-            self.cursor_y,
-            image_x,
-            image_y,
-        ));
+        self.zoom_anchor = Some((self.cursor_x, self.cursor_y, image_x, image_y));
 
         self.target_zoom = (self.target_zoom * factor).clamp(0.05, 20.0);
 

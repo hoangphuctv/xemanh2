@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use crate::{debug_log, App};
+use crate::{App, debug_log};
 
 impl App {
     pub(crate) fn update_gif(&mut self) {
