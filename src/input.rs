@@ -100,7 +100,9 @@ impl App {
             }
             KeyCode::KeyI => {
                 self.show_info = !self.show_info;
-                self.update_window_title();
+                if let Some(window) = self.window {
+                    window.request_redraw();
+                }
             }
             KeyCode::ArrowRight | KeyCode::ArrowDown | KeyCode::PageDown => {
                 self.next_image();

@@ -2,6 +2,14 @@
 
 XemAnh2 là trình xem ảnh desktop nhẹ, nhanh và đa nền tảng.
 
+### Image information
+
+The window title always shows the current image's basic information:
+
+`XemAnh2 | filename | dimensions | format | file size | position`
+
+Press `I` to toggle a detailed information panel directly inside the image view. Press `I` again to hide it.
+
 Mục tiêu là cung cấp trải nghiệm xem ảnh đơn giản, phản hồi nhanh và giao diện native, không phụ thuộc game engine.
 
 Hỗ trợ:

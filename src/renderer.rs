@@ -1,3 +1,4 @@
+use font8x8::{BASIC_FONTS, UnicodeFonts};
 use image::RgbaImage;
 use softbuffer::Surface;
 use std::num::NonZeroU32;
@@ -21,6 +22,12 @@ impl App {
 
         let Some(window) = self.window else {
             return;
+        };
+        let show_info = self.show_info;
+        let info_lines = if show_info {
+            self.build_info_lines()
+        } else {
+            Vec::new()
         };
         let Some(surface) = self.surface.as_mut() else {
             return;
@@ -62,8 +69,60 @@ impl App {
             &mut self.render_scaled,
             &mut self.render_scaled_size,
             &mut self.render_scaled_filter,
+            show_info,
+            info_lines,
             self.verbose,
         );
+    }
+
+    fn build_info_lines(&self) -> Vec<String> {
+        let Some(path) = self.images.get(self.image_index) else {
+            return Vec::new();
+        };
+
+        let mut lines = Vec::new();
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Unknown");
+        let format = path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("?")
+            .to_uppercase();
+        let size = std::fs::metadata(path)
+            .map(|metadata| format_file_size(metadata.len()))
+            .unwrap_or_else(|_| "?".to_string());
+
+        lines.push(format!("File: {name}"));
+        lines.push(format!("Path: {}", path.display()));
+
+        if let Some(image) = self.image.as_ref() {
+            lines.push(format!(
+                "Dimensions: {} x {}",
+                image.width(),
+                image.height()
+            ));
+        }
+
+        lines.push(format!("Format: {format}"));
+        lines.push(format!("Size: {size}"));
+        lines.push(format!(
+            "Position: {} / {}",
+            self.image_index + 1,
+            self.images.len()
+        ));
+        lines.push(format!("Zoom: {:.0}%", self.zoom * 100.0));
+        lines.push(format!("Rotation: {} deg", self.rotation));
+
+        if self.gif_frames.len() > 1 {
+            lines.push(format!("GIF frames: {}", self.gif_frames.len()));
+            if let Some(delay) = self.gif_delays.get(self.gif_frame_index) {
+                lines.push(format!("Frame delay: {} ms", delay.as_millis()));
+            }
+        }
+
+        lines
     }
 
     fn render_gallery(&mut self) {
@@ -246,6 +305,118 @@ fn draw_rgba(buffer: &mut [u32], width: u32, height: u32, image: &RgbaImage, x: 
     }
 }
 
+fn format_file_size(bytes: u64) -> String {
+    if bytes < 1024 {
+        format!("{bytes} B")
+    } else if bytes < 1024 * 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else if bytes < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else {
+        format!("{:.2} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
+    }
+}
+
+fn draw_info_overlay(buffer: &mut [u32], width: u32, height: u32, scale: f64, lines: &[String]) {
+    if lines.is_empty() || width < 100 || height < 100 {
+        return;
+    }
+
+    let ui_scale = scale.clamp(1.0, 2.0);
+    let padding = (24.0 * ui_scale).round() as u32;
+    let char_scale = ui_scale.round() as u32;
+    let line_height = 10 * char_scale + 8 * char_scale;
+    let max_chars = lines
+        .iter()
+        .map(|line| line.chars().count())
+        .max()
+        .unwrap_or(0);
+    let panel_width =
+        ((max_chars as u32 * 8 * char_scale) + padding * 2).min(width.saturating_sub(32));
+    let panel_height =
+        ((lines.len() as u32 * line_height) + padding * 2).min(height.saturating_sub(32));
+
+    let panel_x = ((width - panel_width) / 2) as i64;
+    let panel_y = ((height - panel_height) / 2) as i64;
+
+    draw_rect(
+        buffer,
+        width,
+        height,
+        panel_x,
+        panel_y,
+        panel_width,
+        panel_height,
+        0x181818,
+    );
+
+    draw_rect(
+        buffer,
+        width,
+        height,
+        panel_x,
+        panel_y,
+        panel_width,
+        (2 * char_scale).max(2),
+        0x4a90e2,
+    );
+
+    let text_color = 0xe8e8e8;
+    let text_x = panel_x + padding as i64;
+    let mut text_y = panel_y + padding as i64;
+
+    for line in lines {
+        draw_text(
+            buffer, width, height, text_x, text_y, line, char_scale, text_color,
+        );
+        text_y += line_height as i64;
+        if text_y >= panel_y + panel_height as i64 {
+            break;
+        }
+    }
+}
+
+fn draw_text(
+    buffer: &mut [u32],
+    width: u32,
+    height: u32,
+    x: i64,
+    y: i64,
+    text: &str,
+    scale: u32,
+    color: u32,
+) {
+    let mut cursor_x = x;
+
+    for ch in text.chars() {
+        let glyph = BASIC_FONTS
+            .get(ch)
+            .or_else(|| BASIC_FONTS.get('?'))
+            .unwrap();
+
+        for (row, bits) in glyph.iter().enumerate() {
+            for col in 0..8 {
+                if bits & (1 << col) == 0 {
+                    continue;
+                }
+
+                draw_rect(
+                    buffer,
+                    width,
+                    height,
+                    cursor_x + col * scale as i64,
+                    y + row as i64 * scale as i64,
+                    scale,
+                    scale,
+                    color,
+                );
+            }
+        }
+
+        cursor_x += 8 * scale as i64;
+    }
+}
+
 fn render_image(
     window: &Window,
     surface: &mut Surface<&Window, &Window>,
@@ -259,6 +430,8 @@ fn render_image(
     render_scaled: &mut Option<RgbaImage>,
     render_scaled_size: &mut Option<(u32, u32)>,
     render_scaled_filter: &mut Option<image::imageops::FilterType>,
+    show_info: bool,
+    info_lines: Vec<String>,
     verbose: bool,
 ) {
     let render_start = Instant::now();
@@ -439,6 +612,16 @@ fn render_image(
                 copy_time.as_millis()
             ));
         }
+    }
+
+    if show_info {
+        draw_info_overlay(
+            &mut buffer,
+            size.width,
+            size.height,
+            scale_factor,
+            &info_lines,
+        );
     }
 
     let present_start = Instant::now();

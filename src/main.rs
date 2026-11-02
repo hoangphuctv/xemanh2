@@ -150,11 +150,6 @@ impl App {
             return;
         };
 
-        if !self.show_info {
-            window.set_title("XemAnh2");
-            return;
-        }
-
         let Some(path) = self.images.get(self.image_index) else {
             window.set_title("XemAnh2");
             return;
@@ -166,7 +161,7 @@ impl App {
             .unwrap_or("Unknown");
 
         let Some(image) = self.image.as_ref() else {
-            window.set_title(name);
+            window.set_title(&format!("XemAnh2 | {name}"));
             return;
         };
 
@@ -196,7 +191,7 @@ impl App {
         };
 
         window.set_title(&format!(
-            "{name} | {}x{} | {format} | {size}{position} - XemAnh2",
+            "XemAnh2 | {name} | {}x{} | {format} | {size}{position}",
             image.width(),
             image.height()
         ));
@@ -270,6 +265,7 @@ impl ApplicationHandler for App {
 
         self.window = Some(window_ref);
         self.surface = Some(surface);
+        self.update_window_title();
 
         window.request_redraw();
     }
