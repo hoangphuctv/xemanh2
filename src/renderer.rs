@@ -4,13 +4,19 @@ use std::num::NonZeroU32;
 use std::time::Instant;
 use winit::window::Window;
 
-use crate::{debug_log, App};
+use crate::{App, debug_log};
 
 impl App {
     pub(crate) fn render(&mut self) {
         if self.verbose {
             debug_log("[DEBUG] render: begin".to_string());
         }
+
+        if self.gallery_mode {
+            self.render_gallery();
+            return;
+        }
+
         self.update_gif();
 
         let Some(window) = self.window else {
@@ -58,6 +64,185 @@ impl App {
             &mut self.render_scaled_filter,
             self.verbose,
         );
+    }
+
+    fn render_gallery(&mut self) {
+        let Some(window) = self.window else {
+            return;
+        };
+
+        let size = window.inner_size();
+        if size.width == 0 || size.height == 0 || self.images.is_empty() {
+            return;
+        }
+
+        let scale = window.scale_factor();
+        let columns = self.gallery_columns();
+        let cell_width = (210.0 * scale) as u32;
+        let cell_height = (170.0 * scale) as u32;
+        let gap = (12.0 * scale) as u32;
+        let margin = (16.0 * scale) as u32;
+        let row_height = cell_height + gap;
+
+        let first_row = (self.gallery_scroll / row_height as f64).floor() as usize;
+        let last_row =
+            ((self.gallery_scroll + size.height as f64) / row_height as f64).ceil() as usize;
+        let first = (first_row * columns).min(self.images.len());
+        let last = ((last_row + 1) * columns).min(self.images.len());
+
+        let thumbnail_width = cell_width.saturating_sub(20 * scale as u32).max(1);
+        let thumbnail_height = (cell_height as f64 * 0.72) as u32;
+        let needs_redraw =
+            self.ensure_gallery_thumbnails(first, last, thumbnail_width, thumbnail_height.max(1));
+
+        let Some(surface) = self.surface.as_mut() else {
+            return;
+        };
+
+        let current_size = (size.width, size.height);
+        if self.surface_size != Some(current_size) {
+            surface
+                .resize(
+                    NonZeroU32::new(size.width).unwrap(),
+                    NonZeroU32::new(size.height).unwrap(),
+                )
+                .expect("failed to resize surface");
+            self.surface_size = Some(current_size);
+        }
+
+        let mut buffer = surface.buffer_mut().expect("failed to get framebuffer");
+        buffer.fill(0x181818);
+
+        let scroll = self.gallery_scroll;
+        for index in first..last {
+            let row = index / columns;
+            let column = index % columns;
+            let x = margin + column as u32 * (cell_width + gap);
+            let y = (margin as f64 + row as f64 * row_height as f64 - scroll).round() as i64;
+
+            if y >= size.height as i64 || y + cell_height as i64 <= 0 {
+                continue;
+            }
+
+            let selected = index == self.image_index;
+            let border = if selected { 0x4a90e2 } else { 0x303030 };
+            draw_rect(
+                &mut buffer,
+                size.width,
+                size.height,
+                x as i64,
+                y,
+                cell_width,
+                cell_height,
+                border,
+            );
+
+            let inner_x = x as i64 + (6.0 * scale) as i64;
+            let inner_y = y + (6.0 * scale) as i64;
+            let inner_width = cell_width.saturating_sub((12.0 * scale) as u32);
+            let inner_height = (cell_height as f64 * 0.72) as u32;
+
+            draw_rect(
+                &mut buffer,
+                size.width,
+                size.height,
+                inner_x,
+                inner_y,
+                inner_width,
+                inner_height,
+                0x101010,
+            );
+
+            if let Some(image) = self.gallery_thumbnails.get(&self.images[index]) {
+                let image_width = image.width();
+                let image_height = image.height();
+                let image_x = inner_x + ((inner_width.saturating_sub(image_width)) / 2) as i64;
+                let image_y = inner_y + ((inner_height.saturating_sub(image_height)) / 2) as i64;
+
+                draw_rgba(
+                    &mut buffer,
+                    size.width,
+                    size.height,
+                    image,
+                    image_x,
+                    image_y,
+                );
+            }
+        }
+
+        buffer.present().expect("failed to present framebuffer");
+
+        if needs_redraw {
+            window.request_redraw();
+        }
+    }
+}
+
+fn draw_rect(
+    buffer: &mut [u32],
+    width: u32,
+    height: u32,
+    x: i64,
+    y: i64,
+    rect_width: u32,
+    rect_height: u32,
+    color: u32,
+) {
+    let x0 = x.max(0) as u32;
+    let y0 = y.max(0) as u32;
+    let x1 = (x + rect_width as i64).min(width as i64).max(0) as u32;
+    let y1 = (y + rect_height as i64).min(height as i64).max(0) as u32;
+
+    for py in y0..y1 {
+        let start = (py * width + x0) as usize;
+        let end = (py * width + x1) as usize;
+        buffer[start..end].fill(color);
+    }
+}
+
+fn draw_rgba(buffer: &mut [u32], width: u32, height: u32, image: &RgbaImage, x: i64, y: i64) {
+    let image_width = image.width();
+    let image_height = image.height();
+    let raw = image.as_raw();
+
+    for sy in 0..image_height {
+        let dy = y + sy as i64;
+        if dy < 0 || dy >= height as i64 {
+            continue;
+        }
+
+        for sx in 0..image_width {
+            let dx = x + sx as i64;
+            if dx < 0 || dx >= width as i64 {
+                continue;
+            }
+
+            let src = ((sy * image_width + sx) * 4) as usize;
+            let alpha = raw[src + 3] as u32;
+            if alpha == 0 {
+                continue;
+            }
+
+            let r = raw[src] as u32;
+            let g = raw[src + 1] as u32;
+            let b = raw[src + 2] as u32;
+
+            let index = (dy as u32 * width + dx as u32) as usize;
+            if alpha == 255 {
+                buffer[index] = (r << 16) | (g << 8) | b;
+            } else {
+                let old = buffer[index];
+                let old_r = (old >> 16) & 0xff;
+                let old_g = (old >> 8) & 0xff;
+                let old_b = old & 0xff;
+                let inv = 255 - alpha;
+
+                let out_r = (r * alpha + old_r * inv) / 255;
+                let out_g = (g * alpha + old_g * inv) / 255;
+                let out_b = (b * alpha + old_b * inv) / 255;
+                buffer[index] = (out_r << 16) | (out_g << 8) | out_b;
+            }
+        }
     }
 }
 
@@ -111,8 +296,7 @@ fn render_image(
     let src_w = rgba.width();
     let src_h = rgba.height();
 
-    let fit_scale =
-        (size.width as f64 / src_w as f64).min(size.height as f64 / src_h as f64);
+    let fit_scale = (size.width as f64 / src_w as f64).min(size.height as f64 / src_h as f64);
 
     // zoom == 1.0 is the untouched/default state:
     // - show images at native size when they fit;
@@ -141,23 +325,14 @@ fn render_image(
         image::imageops::FilterType::CatmullRom
     };
 
-    let offset_x =
-        ((size.width as f64 - dst_w as f64) / 2.0 + pan_x * scale_factor).round() as i64;
+    let offset_x = ((size.width as f64 - dst_w as f64) / 2.0 + pan_x * scale_factor).round() as i64;
     let offset_y =
         ((size.height as f64 - dst_h as f64) / 2.0 + pan_y * scale_factor).round() as i64;
 
     if verbose {
         debug_log(format!(
             "[DEBUG] render: {}x{} -> {}x{}, dpi={:.2}, zoom={:.2}, filter={:?}, offset=({}, {})",
-            src_w,
-            src_h,
-            dst_w,
-            dst_h,
-            scale_factor,
-            zoom,
-            filter,
-            offset_x,
-            offset_y
+            src_w, src_h, dst_w, dst_h, scale_factor, zoom, filter, offset_x, offset_y
         ));
     }
 
@@ -254,7 +429,11 @@ fn render_image(
         if verbose {
             debug_log(format!(
                 "[DEBUG] render: resize {} (cached={}), resize={}ms, copy={}ms",
-                if cache_valid { "cache hit" } else { "cache rebuilt" },
+                if cache_valid {
+                    "cache hit"
+                } else {
+                    "cache rebuilt"
+                },
                 cache_valid,
                 resize_time.as_millis(),
                 copy_time.as_millis()

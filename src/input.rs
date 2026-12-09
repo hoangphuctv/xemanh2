@@ -4,7 +4,7 @@ use winit::{
     keyboard::{KeyCode, PhysicalKey},
 };
 
-use crate::{debug_log, App};
+use crate::{App, debug_log};
 
 impl App {
     pub(crate) fn toggle_fullscreen(&mut self) {
@@ -45,7 +45,34 @@ impl App {
             ));
         }
 
+        if self.gallery_mode {
+            match code {
+                KeyCode::Backquote => self.toggle_gallery(),
+                KeyCode::Escape => self.toggle_gallery(),
+                KeyCode::Enter => self.open_gallery_index(self.image_index),
+                KeyCode::ArrowRight | KeyCode::ArrowDown | KeyCode::PageDown => {
+                    self.next_image();
+                }
+                KeyCode::ArrowLeft | KeyCode::ArrowUp | KeyCode::PageUp => {
+                    self.prev_image();
+                }
+                KeyCode::Home => {
+                    if !self.images.is_empty() {
+                        self.select_gallery_index(0);
+                    }
+                }
+                KeyCode::End => {
+                    if !self.images.is_empty() {
+                        self.select_gallery_index(self.images.len() - 1);
+                    }
+                }
+                _ => {}
+            }
+            return;
+        }
+
         match code {
+            KeyCode::Backquote => self.toggle_gallery(),
             KeyCode::Escape => {
                 if self.fullscreen {
                     self.toggle_fullscreen();
@@ -63,7 +90,9 @@ impl App {
             KeyCode::Minus | KeyCode::NumpadSubtract => {
                 self.zoom_by(0.8);
             }
-            KeyCode::KeyC if self.modifiers.state().control_key() || self.modifiers.state().super_key() => {
+            KeyCode::KeyC
+                if self.modifiers.state().control_key() || self.modifiers.state().super_key() =>
+            {
                 self.copy_image_to_clipboard();
             }
             KeyCode::KeyV if self.modifiers.state().control_key() || self.modifiers.state().super_key() => {

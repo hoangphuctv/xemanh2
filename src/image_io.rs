@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::{debug_log, App};
+use crate::{App, debug_log};
 
 impl App {
     pub(crate) fn copy_image_to_clipboard(&self) {
@@ -236,8 +236,8 @@ fn save_clipboard_image(&mut self, image: arboard::ImageData<'static>) {
             .map(|ext| ext.eq_ignore_ascii_case("gif"))
             .unwrap_or(false)
         {
-            let file = File::open(path)
-                .unwrap_or_else(|e| panic!("failed to open image '{path}': {e}"));
+            let file =
+                File::open(path).unwrap_or_else(|e| panic!("failed to open image '{path}': {e}"));
             let decoder = image::codecs::gif::GifDecoder::new(BufReader::new(file))
                 .unwrap_or_else(|e| panic!("failed to decode gif '{path}': {e}"));
 

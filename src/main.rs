@@ -2,6 +2,7 @@
 
 use softbuffer::{Context, Surface};
 use std::{
+    collections::HashMap,
     env,
     fs::OpenOptions,
     io::Write,
@@ -16,12 +17,12 @@ use winit::{
     window::{Icon, Window, WindowId},
 };
 
-mod renderer;
 mod animation;
-mod image_io;
 mod gallery;
-mod view;
+mod image_io;
 mod input;
+mod renderer;
+mod view;
 
 static DEBUG_LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
 static DEBUG_STDOUT: std::sync::atomic::AtomicBool =
@@ -103,6 +104,9 @@ struct App {
     verbose: bool,
     fullscreen: bool,
     show_info: bool,
+    gallery_mode: bool,
+    gallery_scroll: f64,
+    gallery_thumbnails: HashMap<PathBuf, image::RgbaImage>,
 }
 
 impl App {
@@ -138,6 +142,9 @@ impl App {
             verbose: false,
             fullscreen: false,
             show_info: false,
+            gallery_mode: false,
+            gallery_scroll: 0.0,
+            gallery_thumbnails: HashMap::new(),
         }
     }
 
@@ -205,7 +212,6 @@ impl App {
             image.height()
         ));
     }
-
 }
 
 impl ApplicationHandler for App {
@@ -309,6 +315,7 @@ impl ApplicationHandler for App {
             WindowEvent::DroppedFile(path) => {
                 if let Some(path) = path.to_str() {
                     debug_log!("[DEBUG] dropped file: {}", path);
+                    self.gallery_mode = false;
                     self.build_gallery(path);
                     self.load_image(path);
                     self.zoom = 1.0;
@@ -324,11 +331,14 @@ impl ApplicationHandler for App {
             }
 
             WindowEvent::CursorMoved { position, .. } => {
-                let scale_factor = self.window.map(|window| window.scale_factor()).unwrap_or(1.0);
+                let scale_factor = self
+                    .window
+                    .map(|window| window.scale_factor())
+                    .unwrap_or(1.0);
                 let x = position.x / scale_factor;
                 let y = position.y / scale_factor;
 
-                if self.dragging {
+                if self.dragging && !self.gallery_mode {
                     self.pan_x += x - self.drag_last_x;
                     self.pan_y += y - self.drag_last_y;
                     self.drag_last_x = x;
@@ -345,6 +355,16 @@ impl ApplicationHandler for App {
 
             WindowEvent::MouseInput { state, button, .. } => {
                 if button == winit::event::MouseButton::Left {
+                    if self.gallery_mode {
+                        if state == winit::event::ElementState::Pressed {
+                            if let Some(index) = self.gallery_index_at(self.cursor_x, self.cursor_y)
+                            {
+                                self.open_gallery_index(index);
+                            }
+                        }
+                        return;
+                    }
+
                     match state {
                         winit::event::ElementState::Pressed => {
                             self.dragging = true;
@@ -366,7 +386,11 @@ impl ApplicationHandler for App {
                 };
 
                 if amount != 0.0 {
-                    self.zoom_at_cursor(1.1_f64.powf(amount));
+                    if self.gallery_mode {
+                        self.scroll_gallery(-amount);
+                    } else {
+                        self.zoom_at_cursor(1.1_f64.powf(amount));
+                    }
                 }
             }
 
